@@ -164,3 +164,34 @@ h1 {
 #settings-overlay h2 {
     margin-top: 0;
 }
+
+/* ---- Layout with right sidebar ---- */
+.hidden { display: none !important; }
+#app { display: flex; width: 100%; height: 100vh; }
+#game-container { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; }
+#settings-button { right: auto; left: 84px; }
+#sidebar-resizer { flex: 0 0 6px; cursor: ew-resize; background: #bbb; }
+#sidebar { flex: 0 0 auto; background: #fafafa; border-left: 1px solid #999; overflow-y: auto; padding: 8px; box-sizing: border-box; font-size: 14px; color: #222; }
+#sidebar-expand { position: absolute; top: 48px; right: 10px; z-index: 1000; background: rgba(255,255,255,0.9); padding: 5px 10px; border: 1px solid #000; border-radius: 4px; cursor: pointer; }
+#sidebar-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; margin-bottom: 6px; }
+#sidebar-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+#sidebar-actions button, #sidebar-header button, .section-head button { cursor: pointer; }
+#sidebar-actions button:disabled { opacity: 0.4; cursor: default; }
+.section-head { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #ccc; padding-top: 8px; margin-top: 8px; }
+.section-head h3 { margin: 0; font-size: 15px; }
+#history-toggle { cursor: pointer; }
+#history-usage { color: #666; font-size: 12px; margin: 4px 0; }
+.memo-empty { color: #666; font-size: 13px; }
+.memo-item { border: 1px solid #ccc; border-radius: 4px; background: #fff; padding: 6px; margin-bottom: 8px; }
+.memo-item-head { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 4px; }
+.memo-refs { display: inline-flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.ref-chip { background: #e8f0fe; border: 1px solid #7aa0d8; border-radius: 10px; padding: 1px 8px; cursor: pointer; font-size: 13px; }
+.ref-remove { background: none; border: none; cursor: pointer; color: #888; padding: 0 2px; }
+.ref-add-current { background: none; border: 1px dashed #999; border-radius: 10px; padding: 1px 8px; cursor: pointer; font-size: 12px; color: #444; }
+.memo-delete { margin-left: auto; background: none; border: none; cursor: pointer; color: #a33; font-size: 12px; }
+.memo-text { width: 100%; box-sizing: border-box; resize: vertical; font-family: inherit; font-size: 14px; }
+.history-tree-list { list-style: none; padding-left: 14px; margin: 2px 0; }
+#history-tree > .history-tree-list { padding-left: 0; }
+.history-node { display: block; width: 100%; text-align: left; background: none; border: none; padding: 2px 4px; cursor: pointer; font-size: 13px; border-radius: 3px; }
+.history-node:hover { background: #eee; }
+.history-node.current { background: #e8f0fe; font-weight: bold; }

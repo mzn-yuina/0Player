@@ -28,6 +28,10 @@ class Stage {
     // for right‑button dragging: remember which objects have been
     // toggled so we only flip each one once per press
     this.rightDragToggled = new Set();
+
+    // persistence hooks (set by game.js)
+    this.onStateCommitted = null; // called after a user operation changes state
+    this._preOpState = null;      // serialized state captured at operation start
   }
 
   
@@ -150,6 +154,89 @@ class Stage {
     return this;
   }
 
+  // ---- State serialization (for persistence / history) ----
+
+  collectWires() {
+    const byId = {};
+    const collect = (w) => { if (w) byId[w.spriteId] = w; };
+    for (const b of this.squares) collect(b.wire);
+    if (this.background) {
+      for (const layer of [this.background.tiles, this.background.groundTiles]) {
+        if (!layer) continue;
+        for (const row of layer) for (const t of row) if (t) collect(t.wire);
+      }
+    }
+    return byId;
+  }
+
+  serializeState() {
+    const wires = {};
+    const byId = this.collectWires();
+    for (const [id, w] of Object.entries(byId)) wires[id] = w.currentIndex;
+    return {
+      blocks: this.squares.map(b => ({ id: b.spriteId, x: b.x, y: b.y })),
+      wires,
+      gates: this.gateArms.map(a => ({ id: a.spriteId, up: a.toggledUp })),
+      groups: {
+        groupToBlocks: JSON.parse(JSON.stringify(this.groups.groupToBlocks)),
+        nextGroupId: this.groups.nextGroupId
+      }
+    };
+  }
+
+  applyState(state) {
+    if (!state) return;
+    for (const e of state.blocks || []) {
+      const b = this.blockById[e.id];
+      if (b) b.setWorldPosition(e.x, e.y);
+    }
+    const byId = this.collectWires();
+    for (const [id, idx] of Object.entries(state.wires || {})) {
+      const w = byId[id];
+      if (w && w.framesList[idx]) {
+        w.currentIndex = idx;
+        w.spriteFrame = w.framesList[idx];
+      }
+    }
+    const armById = {};
+    for (const a of this.gateArms) armById[a.spriteId] = a;
+    for (const e of state.gates || []) {
+      const a = armById[e.id];
+      if (a) {
+        a.toggledUp = !!e.up;
+        a.spriteFrame = a.toggledUp ? a.upFrame : a.downFrame;
+      }
+    }
+    if (state.groups) {
+      this.groups.groupToBlocks = JSON.parse(JSON.stringify(state.groups.groupToBlocks || {}));
+      this.groups.blockToGroup = {};
+      for (const [gid, members] of Object.entries(this.groups.groupToBlocks)) {
+        for (const bid of members) this.groups.blockToGroup[bid] = Number(gid);
+      }
+      this.groups.nextGroupId = state.groups.nextGroupId || 1;
+      this.groups.clearTemp();
+    }
+    this.hoverGroupId = null;
+    this.hoverSingleId = null;
+    this.recomputeHighlights();
+    if (this.background) this.background.renderCache();
+  }
+
+  _capturePreOp() {
+    if (!this._preOpState) {
+      try { this._preOpState = JSON.stringify(this.serializeState()); } catch (e) { /* not loaded yet */ }
+    }
+  }
+
+  _commitIfChanged() {
+    if (!this._preOpState) return;
+    const pre = this._preOpState;
+    this._preOpState = null;
+    let now = null;
+    try { now = JSON.stringify(this.serializeState()); } catch (e) { return; }
+    if (now !== pre && this.onStateCommitted) this.onStateCommitted();
+  }
+
   // Check gates first, then gates, then background for toggles
   isClicked(mapX, mapY) {
     // gate‑arms take top priority
@@ -187,6 +274,7 @@ class Stage {
   // Grouping mode controls
   startGroupingMode() {
     if (this.isGrouping) return;
+    this._capturePreOp();
     this.isGrouping = true;
     this.groups.clearTemp();
     // cancel any active drag
@@ -205,8 +293,9 @@ class Stage {
   }
 
   removeBlockFromGroup(mapX, mapY) {
+    this._capturePreOp();
     const sq = this.findTopSquareAt(mapX, mapY);
-    if (!sq) return;
+    if (!sq) { this._preOpState = null; return; }
     const inTemp = this.groups.removeTemp(sq.spriteId);
     if (!inTemp) {
       const groupId = this.groups.getGroupFor(sq.spriteId);
@@ -214,6 +303,7 @@ class Stage {
         this.groups.disbandGroup(groupId)
       }
     }
+    this._commitIfChanged();
   }
 
   finalizeGrouping() {
@@ -221,6 +311,7 @@ class Stage {
     this.groups.finalizeTemp();
     this.isGrouping = false;
     this.recomputeHighlights();
+    this._commitIfChanged();
   }
 
   hoverAt(mapX, mapY) {
@@ -256,6 +347,7 @@ class Stage {
   // Returns the dragged Block or null.
   startBlockDrag(mapX, mapY) {
     if (this.isGrouping) return null; // dragging not supported while grouping
+    this._capturePreOp();
     const sq = this.findTopSquareAt(mapX, mapY);
     if (!sq) return null;
     this.draggingBlock = sq;
@@ -380,6 +472,7 @@ class Stage {
     this.dragOffsetY = 0;
     this.originalPositions = null;
     this.groupMainOriginal = null;
+    this._commitIfChanged();
     return b;
   }
 
@@ -508,6 +601,7 @@ class Stage {
   }
 
   startRightDrag() {
+    this._capturePreOp();
     this.rightDragToggled.clear();
   }
 
@@ -539,5 +633,6 @@ class Stage {
 
   endRightDrag() {
     this.rightDragToggled.clear();
+    this._commitIfChanged();
   }
 }

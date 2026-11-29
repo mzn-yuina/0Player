@@ -8,8 +8,40 @@
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
+    <div id="app">
     <div id="game-container">
         <canvas id="game-canvas"></canvas>
+    </div>
+    <div id="sidebar-resizer"></div>
+    <aside id="sidebar">
+        <div id="sidebar-header">
+            <span id="current-snapshot">現在 #0</span>
+            <button id="sidebar-collapse" type="button">折りたたむ</button>
+        </div>
+        <div id="sidebar-actions">
+            <button id="undo-btn" type="button">Undo</button>
+            <button id="redo-btn" type="button">Redo</button>
+            <button id="export-btn" type="button">Export</button>
+            <button id="import-btn" type="button">Import</button>
+            <input id="import-file" type="file" accept="application/json" hidden />
+            <button id="reset-btn" type="button">初期状態にリセット</button>
+        </div>
+        <section id="memo-section">
+            <div class="section-head">
+                <h3>メモ（推察ルール）</h3>
+                <button id="memo-add-btn" type="button">＋ 項目を追加</button>
+            </div>
+            <div id="memo-list"></div>
+        </section>
+        <section id="history-section">
+            <div class="section-head">
+                <h3 id="history-toggle" title="クリックで折りたたみ">履歴 <span id="history-count"></span></h3>
+            </div>
+            <div id="history-usage"></div>
+            <div id="history-tree"></div>
+        </section>
+    </aside>
+    <button id="sidebar-expand" type="button" class="hidden">メモ/履歴</button>
     </div>
 
     <div id="menu-button" class="hidden">About</div>
@@ -31,6 +63,8 @@
                         <li>Toggleable wires</li>
                         <li>Block grouping</li>
                         <li>Snap to grid for blocks (can be disabled in settings)</li>
+                        <li>State persists across reloads, with Undo/Redo and a full snapshot history (sidebar)</li>
+                        <li>Memo sidebar for inferred rules, linked to snapshots by number</li>
                     </ul>
                 </div>
                 <div>
@@ -89,6 +123,8 @@
     <script src="js/gate.js"></script>
     <script src="js/stage.js"></script>
     <script src="js/wire.js"></script>
+    <script src="js/save.js"></script>
+    <script src="js/sidebar.js"></script>
     <script src="js/game.js"></script>
 
     <!-- overlay show/hide logic -->

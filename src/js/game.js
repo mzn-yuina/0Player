@@ -4,10 +4,11 @@
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 
-// Set canvas size
+// Set canvas size (to the game container, which shrinks when the sidebar opens)
 function resizeCanvas() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
+  const container = document.getElementById('game-container');
+  canvas.width = container.clientWidth;
+  canvas.height = container.clientHeight;
   canvas.style.background = "black";
 }
 resizeCanvas();
@@ -34,6 +35,29 @@ let mouseButton = null; // Track which button is pressed
 
 // Stage instance (contains background and wires)
 let stage = null;
+
+// Persistence (System 1/2)
+let saveStore = null;
+let history = null;
+let sidebar = null;
+let lastViewCheck = 0;
+let lastViewJson = '';
+
+function currentView() {
+  return { cameraX, cameraY, zoomLevel, snapToGrid: stage ? !!stage.snapToGrid : true };
+}
+function applyView(v) {
+  if (!v) return;
+  if (typeof v.cameraX === 'number') cameraX = v.cameraX;
+  if (typeof v.cameraY === 'number') cameraY = v.cameraY;
+  if (typeof v.zoomLevel === 'number') zoomLevel = Math.max(minZoom, Math.min(maxZoom, v.zoomLevel));
+  if (typeof v.snapToGrid === 'boolean' && stage) {
+    stage.snapToGrid = v.snapToGrid;
+    const cb = document.getElementById('snap-checkbox');
+    if (cb) cb.checked = v.snapToGrid;
+  }
+  clampCamera();
+}
 
 // background cache needs to be rerendered (if switching back from other tab)
 let cacheIsDirty = false;
@@ -249,6 +273,16 @@ window.addEventListener('keyup', (e) => {
   }
 });
 
+// Undo/Redo shortcuts (not while typing in memo/inputs)
+window.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || !history) return;
+  const a = document.activeElement;
+  if (a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT' || a.isContentEditable)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); history.undo(); }
+  else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); history.redo(); }
+});
+
 window.addEventListener('blur', () => {
   // Reset all keys to false so the camera doesn't drift
   for (let key in keys) {
@@ -320,6 +354,13 @@ function gameLoop(timestamp = performance.now()) {
 
   clampCamera();
 
+  // Persist camera/zoom/snap (throttled, only when changed)
+  if (saveStore && now - lastViewCheck > 1000) {
+    lastViewCheck = now;
+    const v = JSON.stringify(currentView());
+    if (v !== lastViewJson) { lastViewJson = v; saveStore.put('view', currentView()); }
+  }
+
   // If user is dragging a block and holding WASD (camera moved), keep the dragged block under the cursor
   if (stage && stage.draggingBlock && hasMousePos) {
     const pos = getMapCoordsFromClient(lastMouseX, lastMouseY);
@@ -363,18 +404,87 @@ function clampCamera() {
 
 
 // Load data and initialize stage
+
+function exportSave() {
+  const data = {
+    format: '0player-save',
+    version: 1,
+    history: history.exportData(),
+    memo: sidebar ? sidebar.exportMemo() : { items: [], nextId: 1 },
+    view: currentView(),
+    ui: sidebar ? sidebar.ui : undefined
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '0player-save.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+async function importSaveFile(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (!data || data.format !== '0player-save') throw new Error('format');
+    if (!data.history || !Array.isArray(data.history.snapshots) || data.history.snapshots.length === 0) throw new Error('history');
+    for (const snap of data.history.snapshots) {
+      if (typeof snap.id !== 'number' || !snap.state) throw new Error('snapshot');
+    }
+    if (data.memo && !Array.isArray(data.memo.items)) throw new Error('memo');
+    // All validation passed before anything is mutated.
+    if (!history.importData(data.history)) throw new Error('history-restore');
+    if (data.memo && sidebar) sidebar.importMemo(data.memo);
+    if (data.view) { applyView(data.view); lastViewJson = JSON.stringify(currentView()); saveStore.put('view', currentView()); }
+    if (data.ui && sidebar) { sidebar.ui = { ...sidebar.ui, ...data.ui }; sidebar._saveUi(); sidebar._applyUi(); }
+    if (sidebar) sidebar.renderAll();
+    alert('Importしました');
+  } catch (err) {
+    alert('Importに失敗しました。ファイルが不正なため、現在の状態は変更していません。');
+  }
+}
+
 async function initializeGame() {
   try {
     stage = new Stage(64);
     await stage.load('data/data.json');
 
-    // start the view in the lower‑left corner of the map
-    cameraX = 0;
-    if (stage && stage.background) {
-      const mapPxH = stage.background.height * stage.background.tileSize;
-      cameraY = mapPxH - (canvas.height / zoomLevel);
-      clampCamera();
+    // --- Persistence setup ---
+    saveStore = new SaveStore();
+    history = new History(stage, saveStore);
+    stage.onStateCommitted = () => history.commitFromStage();
+    const loadedHistory = await history.load();
+    if (!loadedHistory) history.initNew();
+
+    const savedView = await saveStore.get('view');
+    if (savedView) {
+      applyView(savedView);
+    } else {
+      // start the view in the lower-left corner of the map
+      cameraX = 0;
+      if (stage && stage.background) {
+        const mapPxH = stage.background.height * stage.background.tileSize;
+        cameraY = mapPxH - (canvas.height / zoomLevel);
+        clampCamera();
+      }
     }
+    lastViewJson = JSON.stringify(currentView());
+
+    sidebar = new SidebarUI({
+      history,
+      store: saveStore,
+      onLayoutChange: () => { resizeCanvas(); clampCamera(); },
+      onExport: exportSave,
+      onImportFile: importSaveFile,
+      onReset: async () => {
+        if (confirm('保存された状態・履歴・メモをすべて消して、初期状態に戻しますか？')) {
+          await saveStore.clearAll();
+          location.reload();
+        }
+      }
+    });
+    await sidebar.init();
+    resizeCanvas();
+    clampCamera();
 
     lastTime = performance.now();
     gameLoop();
