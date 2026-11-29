@@ -15,7 +15,7 @@
     <div id="sidebar-resizer"></div>
     <aside id="sidebar">
         <div id="sidebar-header">
-            <span id="current-snapshot">現在 #0</span>
+            <span>サイドバー</span>
             <button id="sidebar-collapse" type="button">折りたたむ</button>
         </div>
         <div id="sidebar-actions">
@@ -26,19 +26,14 @@
             <input id="import-file" type="file" accept="application/json" hidden />
             <button id="reset-btn" type="button">初期状態にリセット</button>
         </div>
+        <div id="history-usage"></div>
         <section id="memo-section">
             <div class="section-head">
                 <h3>メモ（推察ルール）</h3>
                 <button id="memo-add-btn" type="button">＋ 項目を追加</button>
             </div>
-            <div id="memo-list"></div>
-        </section>
-        <section id="history-section">
-            <div class="section-head">
-                <h3 id="history-toggle" title="クリックで折りたたみ">履歴 <span id="history-count"></span></h3>
-            </div>
-            <div id="history-usage"></div>
-            <div id="history-tree"></div>
+            <div id="memo-tree"></div>
+            <div id="memo-plain"></div>
         </section>
     </aside>
     <button id="sidebar-expand" type="button" class="hidden">メモ/履歴</button>
@@ -124,6 +119,7 @@
     <script src="js/stage.js"></script>
     <script src="js/wire.js"></script>
     <script src="js/save.js"></script>
+    <script src="js/migration.js"></script>
     <script src="js/sidebar.js"></script>
     <script src="js/game.js"></script>
 

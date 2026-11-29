@@ -408,7 +408,7 @@ function clampCamera() {
 function exportSave() {
   const data = {
     format: '0player-save',
-    version: 1,
+    version: 2,
     history: history.exportData(),
     memo: sidebar ? sidebar.exportMemo() : { items: [], nextId: 1 },
     view: currentView(),
@@ -426,6 +426,8 @@ async function importSaveFile(file) {
   try {
     const data = JSON.parse(await file.text());
     if (!data || data.format !== '0player-save') throw new Error('format');
+    // Migration call site 2 of 2 (imported save file). See migration.js.
+    data = Migration.migrateSaveData(data);
     if (!data.history || !Array.isArray(data.history.snapshots) || data.history.snapshots.length === 0) throw new Error('history');
     for (const snap of data.history.snapshots) {
       if (typeof snap.id !== 'number' || !snap.state) throw new Error('snapshot');

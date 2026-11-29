@@ -181,15 +181,9 @@ class History {
     this._emit();
   }
 
-  // Human-readable summary of what changed vs the parent, computed on
-  // display from the two snapshots. Nothing extra is recorded.
-  diffSummary(id) {
-    const snap = this.snapshots.get(id);
-    if (!snap) return '';
-    if (snap.parent === null) return '初期状態';
-    const parent = this.snapshots.get(snap.parent);
-    if (!parent) return '';
-    const a = parent.state, b = snap.state;
+  // Human-readable summary of the difference between two states,
+  // computed on display. Nothing extra is recorded.
+  static diffBetween(a, b) {
     const parts = [];
     const aBlocks = {}; for (const e of a.blocks || []) aBlocks[e.id] = e;
     let moved = 0;
@@ -210,9 +204,61 @@ class History {
     if (JSON.stringify((a.groups || {}).groupToBlocks) !== JSON.stringify((b.groups || {}).groupToBlocks)) {
       parts.push('グループ変更');
     }
-    let label = parts.length ? parts.join('・') : '変更なし';
-    if (snap.parent !== snap.id - 1) label += `・#${snap.parent}から分岐`;
+    return parts.length ? parts.join('・') : '変更なし';
+  }
+
+  // Summary of what changed vs the parent snapshot.
+  diffSummary(id) {
+    const snap = this.snapshots.get(id);
+    if (!snap) return '';
+    if (snap.parent === null) return '初期状態';
+    const parent = this.snapshots.get(snap.parent);
+    if (!parent) return '';
+    let label = History.diffBetween(parent.state, snap.state);
+    if (snap.parent !== snap.id - 1) label += '・分岐';
     return label;
+  }
+
+  // Summary of the difference between two arbitrary snapshots.
+  diffBetweenIds(fromId, toId) {
+    const a = this.snapshots.get(fromId), b = this.snapshots.get(toId);
+    if (!a || !b) return '';
+    return History.diffBetween(a.state, b.state);
+  }
+
+  // Ordered list of ancestor ids of `id`, from the root down to `id` itself.
+  ancestorChain(id) {
+    const chain = [];
+    const seen = new Set();
+    let cur = id;
+    while (cur !== null && cur !== undefined && this.snapshots.has(cur) && !seen.has(cur)) {
+      chain.unshift(cur);
+      seen.add(cur);
+      cur = this.snapshots.get(cur).parent;
+    }
+    return chain;
+  }
+
+  isAncestor(a, b) {
+    if (a === b) return false;
+    return this.ancestorChain(b).includes(a);
+  }
+
+  // Ids on the path from `fromId` (exclusive) down to `toId` (inclusive),
+  // in order, when `toId` descends from `fromId`; otherwise null.
+  pathFromTo(fromId, toId) {
+    if (fromId === toId) return [];
+    const chain = this.ancestorChain(toId);
+    const idx = chain.indexOf(fromId);
+    if (idx === -1) return null;
+    return chain.slice(idx + 1);
+  }
+
+  // The operations between two snapshots, as [{id, summary}], in order.
+  stepsBetween(fromId, toId) {
+    const path = this.pathFromTo(fromId, toId);
+    if (!path) return null;
+    return path.map(id => ({ id, summary: this.diffSummary(id) }));
   }
 
   // Branch relation of a snapshot to the current one, for display.
@@ -235,7 +281,7 @@ class History {
     let cur = id;
     const seen = new Set();
     while (cur !== null && cur !== undefined && this.snapshots.has(cur) && !seen.has(cur)) {
-      if (currentAncestors.has(cur)) return `共通祖先 #${cur} で分岐`;
+      if (currentAncestors.has(cur)) return '別の系統で分岐';
       seen.add(cur);
       cur = this.snapshots.get(cur).parent;
     }
@@ -244,7 +290,9 @@ class History {
 
   referencedIds(memoItems) {
     const set = new Set();
-    for (const item of memoItems || []) for (const r of item.refs || []) set.add(r);
+    for (const item of memoItems || []) {
+      if (item && typeof item.boardId === 'number') set.add(item.boardId);
+    }
     return set;
   }
 
